@@ -1,0 +1,117 @@
+"""Nuxt/Nitro-style file-based routing for FastAPI.
+
+Maps a directory tree to FastAPI routes::
+
+    routes/
+    ├── index.py           → /
+    ├── users/
+    │   ├── index.py       → /users
+    │   ├── {id}.py        → /users/{id}
+    │   └── {path...}.py   → /users/{path:path}   (catch-all)
+    └── _utils.py          → ignored ("_" prefix)
+
+Each route file exposes module-level functions named after HTTP methods::
+
+    # routes/users/{id}.py
+    async def get(id: int):
+        return {"user": id}
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, FastAPI
+
+__all__ = ["add_file_routes"]
+
+_HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options")
+
+
+def add_file_routes(
+    app: FastAPI | APIRouter, directory: str | Path, **router_kwargs: Any
+) -> None:
+    """Scan *directory* and register its files as routes on *app*.
+
+    Extra keyword arguments (``prefix``, ``tags``, ``dependencies``, ...)
+    are passed through to ``app.include_router``.
+    """
+    root = Path(directory).resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"routes directory not found: {root}")
+
+    routes: list[tuple[str, Path]] = []
+    for file in root.rglob("*.py"):
+        rel = file.relative_to(root)
+        if any(part.startswith("_") for part in rel.parts):
+            continue
+        routes.append((_url_path(rel), file))
+
+    # Starlette matches routes in registration order, so static segments must
+    # be registered before dynamic ones before catch-alls: otherwise
+    # /users/{id} would swallow /users/me.
+    routes.sort(key=lambda route: [_segment_rank(s) for s in route[0].split("/")])
+
+    router = APIRouter()
+    seen: dict[tuple[str, str], Path] = {}
+    for path, file in routes:
+        module = _load_module(file, file.relative_to(root))
+        handlers = {
+            method: fn
+            for method in _HTTP_METHODS
+            if callable(fn := getattr(module, method, None))
+        }
+        if not handlers:
+            raise ValueError(
+                f"{file}: no HTTP handler found (expected a module-level "
+                f"function named one of: {', '.join(_HTTP_METHODS)})"
+            )
+        for method, fn in handlers.items():
+            if (path, method) in seen:
+                raise ValueError(
+                    f"{file}: {method.upper()} {path} is already defined "
+                    f"in {seen[(path, method)]}"
+                )
+            seen[(path, method)] = file
+            router.add_api_route(path, fn, methods=[method.upper()])
+
+    app.include_router(router, **router_kwargs)
+
+
+def _url_path(rel: Path) -> str:
+    """Map a file path relative to the routes root to a URL path."""
+    parts = list(rel.parts)
+    parts[-1] = parts[-1][: -len(".py")]
+    if parts[-1] == "index":
+        parts.pop()
+    # {name...} → {name:path}: ":" is not a valid filename character.
+    parts = [
+        f"{{{part[1:-4]}:path}}"
+        if part.startswith("{") and part.endswith("...}")
+        else part
+        for part in parts
+    ]
+    return "/" + "/".join(parts)
+
+
+def _segment_rank(segment: str) -> tuple[int, str]:
+    if segment.startswith("{") and segment.endswith(":path}"):
+        return (2, segment)
+    if segment.startswith("{"):
+        return (1, segment)
+    return (0, segment)
+
+
+def _load_module(file: Path, rel: Path) -> Any:
+    name = "fastapi_file_routing._routes." + ".".join(rel.with_suffix("").parts)
+    spec = importlib.util.spec_from_file_location(name, file)
+    if spec is None or spec.loader is None:  # pragma: no cover
+        raise ImportError(f"cannot load route module: {file}")
+    module = importlib.util.module_from_spec(spec)
+    # Registered so pydantic/typing can resolve forward refs in route files.
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module

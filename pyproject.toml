@@ -1,0 +1,53 @@
+[project]
+name = "fastapi-file-routing"
+version = "0.1.0"
+description = "Nuxt/Nitro-style file-based routing for FastAPI"
+readme = "README.md"
+authors = [
+    { name = "Oumar Barry" }
+]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["fastapi", "routing", "file-based-routing", "nuxt", "nitro"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Typing :: Typed",
+]
+dependencies = [
+    "fastapi>=0.110",
+]
+
+[project.urls]
+Homepage = "https://github.com/oumarbarry/fastapi-file-routing"
+Repository = "https://github.com/oumarbarry/fastapi-file-routing"
+Issues = "https://github.com/oumarbarry/fastapi-file-routing/issues"
+Changelog = "https://github.com/oumarbarry/fastapi-file-routing/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "ruff>=0.8",
+    "ty>=0.0.57",
+    "uvicorn>=0.51.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.23,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
