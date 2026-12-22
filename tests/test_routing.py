@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -80,4 +81,29 @@ def test_duplicate_route(tmp_path: Path):
     (tmp_path / "users").mkdir()
     (tmp_path / "users" / "index.py").write_text("def get():\n    return 2\n")
     with pytest.raises(ValueError, match="already defined"):
+        add_file_routes(FastAPI(), tmp_path)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # An import that happens to be named after a method is not a handler.
+        "from textwrap import dedent as get\n\ndef post():\n    return 1\n",
+        # Shadowed by the handler, which would then call itself.
+        "from textwrap import dedent as get\n\ndef get():\n    return get('x')\n",
+    ],
+    ids=["unused", "shadowed"],
+)
+def test_import_named_after_method(tmp_path: Path, source: str):
+    file = tmp_path / "items.py"
+    file.write_text(source)
+    with pytest.raises(ValueError, match=f"^{re.escape(str(file))}: .*rename"):
+        add_file_routes(FastAPI(), tmp_path)
+
+
+def test_star_imported_handler(tmp_path: Path):
+    # webbrowser.__all__ includes get()
+    file = tmp_path / "items.py"
+    file.write_text("from webbrowser import *\n\ndef post():\n    return 1\n")
+    with pytest.raises(ValueError, match=f"^{re.escape(str(file))}: .*not defined"):
         add_file_routes(FastAPI(), tmp_path)

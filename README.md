@@ -73,6 +73,10 @@ use FastAPI's own mechanisms:
 
 - the directory does not exist (`FileNotFoundError`)
 - a route file defines no HTTP handler (`ValueError`)
+- a route file imports a name such as `get` or `delete` at module level, for
+  example `from sqlalchemy import delete` (`ValueError`): rename it with
+  `import ... as delete_` so it is not taken for a handler. Handlers must be
+  defined in the route file itself, not star-imported
 - two files map to the same method and path, for example `users.py` and
   `users/index.py` (`ValueError`)
 

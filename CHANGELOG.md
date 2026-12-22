@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A module-level import named after an HTTP method, such as
+  `from sqlalchemy import delete`, no longer becomes a route or gets shadowed
+  by the handler: startup fails with a `ValueError` asking to rename it. A
+  handler that is not defined in the route file itself (star import) is
+  refused the same way.
+
 ## [0.1.0] - 2026-08-29
 
 ### Added

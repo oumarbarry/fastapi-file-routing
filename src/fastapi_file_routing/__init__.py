@@ -19,6 +19,7 @@ Each route file exposes module-level functions named after HTTP methods::
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 from pathlib import Path
@@ -58,17 +59,7 @@ def add_file_routes(
     router = APIRouter()
     seen: dict[tuple[str, str], Path] = {}
     for path, file in routes:
-        module = _load_module(file, file.relative_to(root))
-        handlers = {
-            method: fn
-            for method in _HTTP_METHODS
-            if callable(fn := getattr(module, method, None))
-        }
-        if not handlers:
-            raise ValueError(
-                f"{file}: no HTTP handler found (expected a module-level "
-                f"function named one of: {', '.join(_HTTP_METHODS)})"
-            )
+        handlers = _find_handlers(file, file.relative_to(root))
         for method, fn in handlers.items():
             if (path, method) in seen:
                 raise ValueError(
@@ -103,6 +94,56 @@ def _segment_rank(segment: str) -> tuple[int, str]:
     if segment.startswith("{"):
         return (1, segment)
     return (0, segment)
+
+
+def _find_handlers(file: Path, rel: Path) -> dict[str, Any]:
+    imported, defined = _module_names(ast.parse(file.read_bytes(), str(file)))
+    for method in _HTTP_METHODS:
+        if method not in imported:
+            continue
+        # `from sqlalchemy import delete` must not become a DELETE route, nor
+        # be shadowed by a delete() handler that means to call it.
+        raise ValueError(
+            f"{file}: the import {method!r} has the name of an HTTP handler, "
+            f"rename it: import ... as {method}_"
+        )
+    module = _load_module(file, rel)
+    handlers = {}
+    for method in _HTTP_METHODS:
+        fn = getattr(module, method, None)
+        if not callable(fn):
+            continue
+        if method not in defined:
+            raise ValueError(
+                f"{file}: {method}() is not defined in this file (star import?), "
+                f"define the handler in the route file itself"
+            )
+        handlers[method] = fn
+    if not handlers:
+        raise ValueError(
+            f"{file}: no HTTP handler found (expected a module-level "
+            f"function named one of: {', '.join(_HTTP_METHODS)})"
+        )
+    return handlers
+
+
+def _module_names(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """Return the names a module imports, and the ones it defines itself."""
+    imported: set[str] = set()
+    defined: set[str] = set()
+    nodes: list[ast.AST] = [tree]
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                imported.add(alias.asname or alias.name.partition(".")[0])
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined.add(node.name)
+            continue  # names inside are local to it
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            defined.add(node.id)
+        nodes.extend(ast.iter_child_nodes(node))
+    return imported, defined
 
 
 def _load_module(file: Path, rel: Path) -> Any:
