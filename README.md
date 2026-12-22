@@ -33,6 +33,9 @@ routes/
 └── _utils.py          → ignored ("_" prefix = private helper)
 ```
 
+Files and folders starting with `_` or `.` are ignored. Symlinked folders
+are followed.
+
 Each route file exposes module-level functions named after HTTP methods
 (`get`, `post`, `put`, `patch`, `delete`, `head`, `options`), sync or async:
 

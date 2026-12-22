@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
   `a/b.py`, no longer replace each other.
 - A route file that raises while loading is removed from `sys.modules` and
   the original error is raised.
+- Dot files and folders, such as macOS `._users.py` files or
+  `.ipynb_checkpoints/`, are ignored instead of loaded as routes.
+- Symlinked folders inside the routes directory are followed instead of
+  silently skipped.
 
 ## [0.1.0] - 2026-08-29
 

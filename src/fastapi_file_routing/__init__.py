@@ -20,6 +20,7 @@ Each route file exposes module-level functions named after HTTP methods::
 from __future__ import annotations
 
 import ast
+import glob
 import hashlib
 import importlib.util
 import sys
@@ -46,11 +47,13 @@ def add_file_routes(
         raise FileNotFoundError(f"routes directory not found: {root}")
 
     routes: list[tuple[str, Path]] = []
-    for file in root.rglob("*.py"):
-        rel = file.relative_to(root)
+    # glob skips dot files (._users.py, .ipynb_checkpoints/) and, unlike
+    # Path.rglob, follows symlinked folders.
+    for name in sorted(glob.iglob("**/*.py", root_dir=root, recursive=True)):
+        rel = Path(name)
         if any(part.startswith("_") for part in rel.parts):
             continue
-        routes.append((_url_path(rel), file))
+        routes.append((_url_path(rel), rel))
 
     # Starlette matches routes in registration order, so static segments must
     # be registered before dynamic ones before catch-alls: otherwise
@@ -59,8 +62,9 @@ def add_file_routes(
 
     router = APIRouter()
     seen: dict[tuple[str, str], Path] = {}
-    for path, file in routes:
-        handlers = _find_handlers(file, file.relative_to(root))
+    for path, rel in routes:
+        file = root / rel
+        handlers = _find_handlers(file, rel)
         for method, fn in handlers.items():
             if (path, method) in seen:
                 raise ValueError(

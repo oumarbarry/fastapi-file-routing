@@ -135,3 +135,29 @@ def test_failed_module_is_not_kept(tmp_path: Path):
         add_file_routes(FastAPI(), tmp_path)
     loaded = [getattr(m, "__file__", None) for m in list(sys.modules.values())]
     assert str(file) not in loaded
+
+
+def test_dot_files_are_ignored(tmp_path: Path):
+    (tmp_path / "users.py").write_text("def get():\n    return 1\n")
+    # macOS AppleDouble file: binary, not Python
+    (tmp_path / "._users.py").write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00")
+    (tmp_path / ".ipynb_checkpoints").mkdir()
+    (tmp_path / ".ipynb_checkpoints" / "users-checkpoint.py").write_text(
+        "def get():\n    return 2\n"
+    )
+    app = FastAPI()
+    add_file_routes(app, tmp_path)
+    client = TestClient(app)
+    assert client.get("/users").json() == 1
+    assert client.get("/.ipynb_checkpoints/users-checkpoint").status_code == 404
+
+
+def test_symlinked_folder_is_followed(tmp_path: Path):
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared" / "ping.py").write_text("def get():\n    return 'pong'\n")
+    (tmp_path / "routes").mkdir()
+    (tmp_path / "routes" / "index.py").write_text("def get():\n    return 1\n")
+    (tmp_path / "routes" / "health").symlink_to(tmp_path / "shared")
+    app = FastAPI()
+    add_file_routes(app, tmp_path / "routes")
+    assert TestClient(app).get("/health/ping").json() == "pong"
