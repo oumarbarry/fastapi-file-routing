@@ -20,6 +20,7 @@ Each route file exposes module-level functions named after HTTP methods::
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -147,12 +148,21 @@ def _module_names(tree: ast.Module) -> tuple[set[str], set[str]]:
 
 
 def _load_module(file: Path, rel: Path) -> Any:
-    name = "fastapi_file_routing._routes." + ".".join(rel.with_suffix("").parts)
+    # The hash keeps apart v1/users.py and v2/users.py from two trees, or
+    # a.b.py and a/b.py from one.
+    digest = hashlib.sha256(str(file).encode()).hexdigest()[:8]
+    name = ".".join(
+        ("fastapi_file_routing._routes", digest, *rel.with_suffix("").parts)
+    )
     spec = importlib.util.spec_from_file_location(name, file)
     if spec is None or spec.loader is None:  # pragma: no cover
         raise ImportError(f"cannot load route module: {file}")
     module = importlib.util.module_from_spec(spec)
     # Registered so pydantic/typing can resolve forward refs in route files.
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[name]
+        raise
     return module

@@ -13,6 +13,11 @@ All notable changes to this project are documented here. The format follows
   by the handler: startup fails with a `ValueError` asking to rename it. A
   handler that is not defined in the route file itself (star import) is
   refused the same way.
+- Route modules get a unique name in `sys.modules`: two route trees with the
+  same file names (`v1/users.py`, `v2/users.py`), or `a.b.py` next to
+  `a/b.py`, no longer replace each other.
+- A route file that raises while loading is removed from `sys.modules` and
+  the original error is raised.
 
 ## [0.1.0] - 2026-08-29
 

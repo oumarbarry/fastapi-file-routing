@@ -1,4 +1,5 @@
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -107,3 +108,30 @@ def test_star_imported_handler(tmp_path: Path):
     file.write_text("from webbrowser import *\n\ndef post():\n    return 1\n")
     with pytest.raises(ValueError, match=f"^{re.escape(str(file))}: .*not defined"):
         add_file_routes(FastAPI(), tmp_path)
+
+
+OWN_MODULE = (
+    "import sys\n\ndef get():\n    return sys.modules[__name__].__file__ == __file__\n"
+)
+
+
+def test_module_names_are_unique(tmp_path: Path):
+    # Same relative path in two trees, and a.b.py next to a/b.py in one tree.
+    for name in ("v1/users.py", "v2/users.py", "v2/a.b.py", "v2/a/b.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(OWN_MODULE)
+    app = FastAPI()
+    add_file_routes(app, tmp_path / "v1", prefix="/v1")
+    add_file_routes(app, tmp_path / "v2", prefix="/v2")
+    client = TestClient(app)
+    for url in ("/v1/users", "/v2/users", "/v2/a.b", "/v2/a/b"):
+        assert client.get(url).json() is True, url
+
+
+def test_failed_module_is_not_kept(tmp_path: Path):
+    file = tmp_path / "boom.py"
+    file.write_text("def get():\n    return 1\n\nraise RuntimeError('boom')\n")
+    with pytest.raises(RuntimeError, match="boom"):
+        add_file_routes(FastAPI(), tmp_path)
+    loaded = [getattr(m, "__file__", None) for m in list(sys.modules.values())]
+    assert str(file) not in loaded
