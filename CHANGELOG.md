@@ -22,6 +22,12 @@ All notable changes to this project are documented here. The format follows
   `.ipynb_checkpoints/`, are ignored instead of loaded as routes.
 - Symlinked folders inside the routes directory are followed instead of
   silently skipped.
+- Segments that mix text and parameters are ordered after static segments
+  and before plain parameters, more text first: `{year}-report.py` is no
+  longer shadowed by `{id}.py`, nor `report-{year}-summary.py` by
+  `report-{year}.py`.
+- `{id}.py` and `{slug}.py` defining the same method fail at startup instead
+  of leaving one handler unreachable.
 
 ## [0.1.0] - 2026-08-29
 

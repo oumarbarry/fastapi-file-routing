@@ -23,6 +23,7 @@ import ast
 import glob
 import hashlib
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -56,8 +57,8 @@ def add_file_routes(
         routes.append((_url_path(rel), rel))
 
     # Starlette matches routes in registration order, so static segments must
-    # be registered before dynamic ones before catch-alls: otherwise
-    # /users/{id} would swallow /users/me.
+    # be registered before mixed ones (report-{year}), before dynamic ones,
+    # before catch-alls: otherwise /users/{id} would swallow /users/me.
     routes.sort(key=lambda route: [_segment_rank(s) for s in route[0].split("/")])
 
     router = APIRouter()
@@ -65,13 +66,15 @@ def add_file_routes(
     for path, rel in routes:
         file = root / rel
         handlers = _find_handlers(file, rel)
+        # {id}.py and {slug}.py answer the same URLs: a method defined in both
+        # would only ever reach the first one. Methods split between them work.
+        shape = re.sub(r"\{[^}:]*", "{", path)
         for method, fn in handlers.items():
-            if (path, method) in seen:
+            if (other := seen.get((shape, method))) is not None:
                 raise ValueError(
-                    f"{file}: {method.upper()} {path} is already defined "
-                    f"in {seen[(path, method)]}"
+                    f"{file}: {method.upper()} {path} is already defined in {other}"
                 )
-            seen[(path, method)] = file
+            seen[(shape, method)] = file
             router.add_api_route(path, fn, methods=[method.upper()])
 
     app.include_router(router, **router_kwargs)
@@ -93,12 +96,14 @@ def _url_path(rel: Path) -> str:
     return "/" + "/".join(parts)
 
 
-def _segment_rank(segment: str) -> tuple[int, str]:
-    if segment.startswith("{") and segment.endswith(":path}"):
-        return (2, segment)
-    if segment.startswith("{"):
-        return (1, segment)
-    return (0, segment)
+def _segment_rank(segment: str) -> tuple[int, int, str]:
+    if segment.endswith(":path}"):
+        return (3, 0, segment)
+    text = re.sub(r"\{[^}]*\}", "", segment)
+    if text == segment:
+        return (0, 0, segment)
+    # More text is more specific: report-{year}-summary before report-{year}.
+    return (1 if text else 2, -len(text), segment)
 
 
 def _find_handlers(file: Path, rel: Path) -> dict[str, Any]:

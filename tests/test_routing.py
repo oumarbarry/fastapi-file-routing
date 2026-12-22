@@ -161,3 +161,41 @@ def test_symlinked_folder_is_followed(tmp_path: Path):
     app = FastAPI()
     add_file_routes(app, tmp_path / "routes")
     assert TestClient(app).get("/health/ping").json() == "pong"
+
+
+def test_mixed_segments_order(tmp_path: Path):
+    files = {
+        "{id}.py": "id",
+        "{year}-report.py": "year-report",
+        "report-latest.py": "latest",
+        "report-{year}.py": "report",
+        "report-{year}-summary.py": "summary",
+    }
+    for name, answer in files.items():
+        (tmp_path / name).write_text(f"def get():\n    return {answer!r}\n")
+    app = FastAPI()
+    add_file_routes(app, tmp_path)
+    client = TestClient(app)
+    assert client.get("/42").json() == "id"
+    assert client.get("/2024-report").json() == "year-report"
+    assert client.get("/report-latest").json() == "latest"
+    assert client.get("/report-2024").json() == "report"
+    assert client.get("/report-2024-summary").json() == "summary"
+
+
+def test_same_method_under_two_parameter_names(tmp_path: Path):
+    (tmp_path / "{id}.py").write_text("def get(id: int):\n    return id\n")
+    (tmp_path / "{slug}.py").write_text("def get(slug: str):\n    return slug\n")
+    with pytest.raises(ValueError, match=r"GET /\{slug\} is already defined"):
+        add_file_routes(FastAPI(), tmp_path)
+
+
+def test_methods_split_under_two_parameter_names(tmp_path: Path):
+    # Each method has a single file, so no request is ambiguous.
+    (tmp_path / "{id}.py").write_text("def get(id: int):\n    return id\n")
+    (tmp_path / "{slug}.py").write_text("def delete(slug: str):\n    return slug\n")
+    app = FastAPI()
+    add_file_routes(app, tmp_path)
+    client = TestClient(app)
+    assert client.get("/1").json() == 1
+    assert client.delete("/1").json() == "1"

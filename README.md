@@ -54,6 +54,11 @@ response models and OpenAPI docs work as usual. Static routes are
 registered before dynamic ones (`/users/me` wins over `/users/{id}`),
 and `uvicorn main:app --reload` picks up route file changes out of the box.
 
+A segment can mix text and parameters, such as `report-{year}.py`. It comes
+after static segments and before plain `{id}` ones, and among mixed segments
+the one with more text wins: `report-{year}-summary.py` before
+`report-{year}.py`.
+
 > [!NOTE]
 > Route files are loaded from their file path, not imported as a package:
 > use absolute imports (`from myapp.db import ...`), not relative ones
@@ -81,7 +86,9 @@ use FastAPI's own mechanisms:
   `import ... as delete_` so it is not taken for a handler. Handlers must be
   defined in the route file itself, not star-imported
 - two files map to the same method and path, for example `users.py` and
-  `users/index.py` (`ValueError`)
+  `users/index.py`, or `{id}.py` and `{slug}.py` that both define `get`
+  (`ValueError`). Splitting methods between `{id}.py` and `{slug}.py` works,
+  since each request still has a single handler
 
 ## Development
 
