@@ -1,6 +1,6 @@
 [project]
 name = "fastapi-file-routing"
-version = "0.1.0"
+version = "0.2.0"
 description = "Nuxt/Nitro-style file-based routing for FastAPI"
 readme = "README.md"
 authors = [

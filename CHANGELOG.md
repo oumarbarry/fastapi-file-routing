@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Fixed
 
 - A module-level import named after an HTTP method, such as
@@ -47,5 +49,6 @@ All notable changes to this project are documented here. The format follows
   two files mapping to the same method and path.
 - Python 3.10 to 3.14, FastAPI 0.110 and later, `py.typed` included.
 
-[Unreleased]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/oumarbarry/fastapi-file-routing/releases/tag/v0.1.0
