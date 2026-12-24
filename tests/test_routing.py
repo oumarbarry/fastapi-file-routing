@@ -199,3 +199,76 @@ def test_methods_split_under_two_parameter_names(tmp_path: Path):
     client = TestClient(app)
     assert client.get("/1").json() == 1
     assert client.delete("/1").json() == "1"
+
+
+def write(root: Path, files: dict[str, str]) -> Path:
+    for name, source in files.items():
+        file = root / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(source)
+    return root
+
+
+def make_client(root: Path) -> TestClient:
+    app = FastAPI()
+    add_file_routes(app, root)
+    return TestClient(app)
+
+
+def test_method_suffix(tmp_path: Path):
+    write(
+        tmp_path,
+        {
+            "users/index.get.py": "def get():\n    return 'list'\n",
+            "users/index.post.py": "def post():\n    return 'created'\n",
+            "users/{id}.py": "def get(id: int):\n    return id\n",
+            "users/{id}.delete.py": "def delete(id: int):\n    return -id\n",
+        },
+    )
+    client = make_client(tmp_path)
+    assert client.get("/users").json() == "list"
+    assert client.post("/users").json() == "created"
+    assert client.get("/users/3").json() == 3
+    assert client.delete("/users/3").json() == -3
+    assert client.put("/users/3").status_code == 405
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ({"a.delete.py": "def get():\n    return 1\n"}, r"only define delete\(\)"),
+        (
+            {"a.delete.py": "def get(): ...\ndef delete(): ...\n"},
+            r"only define delete\(\)",
+        ),
+        ({"a.py": "def get(): ...\n", "a.get.py": "def get(): ...\n"}, "already"),
+        ({"a.DELETE.py": "def delete(): ...\n"}, "lowercase"),
+    ],
+)
+def test_method_suffix_errors(tmp_path: Path, files: dict[str, str], message: str):
+    write(tmp_path, files)
+    with pytest.raises(ValueError, match=message):
+        add_file_routes(FastAPI(), tmp_path)
+
+
+def test_route_names(tmp_path: Path):
+    write(
+        tmp_path,
+        {
+            "index.py": "def get(): ...\n",
+            "users/{id}.py": "def get(id: int): ...\ndef delete(id: int): ...\n",
+        },
+    )
+    app = FastAPI()
+    add_file_routes(app, tmp_path)
+    assert app.url_path_for("index_get") == "/"
+    assert app.url_path_for("users_id_delete", id=3) == "/users/3"
+    paths = app.openapi()["paths"]
+    assert paths["/users/{id}"]["delete"]["summary"] == "Users Id Delete"
+
+
+@pytest.mark.parametrize("name", ["{bad-name}.py", "{...}.py", "{}.py", "{id.py"])
+def test_invalid_parameter_names(tmp_path: Path, name: str):
+    write(tmp_path, {name: "def get(): ...\n"})
+    with pytest.raises(ValueError, match="parameter"):
+        add_file_routes(FastAPI(), tmp_path)

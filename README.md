@@ -49,6 +49,22 @@ def delete(id: int):
     return {"deleted": id}
 ```
 
+As in Nitro, a file can also hold a single method, named in the file name.
+The function keeps the name of the method:
+
+```python
+# routes/users/{id}.delete.py
+def delete(id: int):
+    return {"deleted": id}
+```
+
+Both styles mix: `users/{id}.py` with `get` and `users/{id}.delete.py` make
+one URL with two methods.
+
+Each route is named after its path and method, such as `users_id_get`, so
+`app.url_path_for("users_id_get", id=3)` works and the docs show readable
+summaries.
+
 These are ordinary FastAPI endpoint functions: typing, `Depends`,
 response models and OpenAPI docs work as usual. Static routes are
 registered before dynamic ones (`/users/me` wins over `/users/{id}`),

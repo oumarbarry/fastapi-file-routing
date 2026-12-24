@@ -47,14 +47,14 @@ def add_file_routes(
     if not root.is_dir():
         raise FileNotFoundError(f"routes directory not found: {root}")
 
-    routes: list[tuple[str, Path]] = []
+    routes: list[tuple[str, str | None, Path]] = []
     # glob skips dot files (._users.py, .ipynb_checkpoints/) and, unlike
     # Path.rglob, follows symlinked folders.
     for name in sorted(glob.iglob("**/*.py", root_dir=root, recursive=True)):
         rel = Path(name)
         if any(part.startswith("_") for part in rel.parts):
             continue
-        routes.append((_url_path(rel), rel))
+        routes.append((*_url_path(rel, root / rel), rel))
 
     # Starlette matches routes in registration order, so static segments must
     # be registered before mixed ones (report-{year}), before dynamic ones,
@@ -63,9 +63,14 @@ def add_file_routes(
 
     router = APIRouter()
     seen: dict[tuple[str, str], Path] = {}
-    for path, rel in routes:
+    for path, suffix, rel in routes:
         file = root / rel
         handlers = _find_handlers(file, rel)
+        if suffix and set(handlers) != {suffix}:
+            raise ValueError(
+                f"{file}: a .{suffix}.py file must only define {suffix}(), "
+                f"found: {', '.join(handlers)}"
+            )
         # {id}.py and {slug}.py answer the same URLs: a method defined in both
         # would only ever reach the first one. Methods split between them work.
         shape = re.sub(r"\{[^}:]*", "{", path)
@@ -75,17 +80,27 @@ def add_file_routes(
                     f"{file}: {method.upper()} {path} is already defined in {other}"
                 )
             seen[(shape, method)] = file
-            router.add_api_route(path, fn, methods=[method.upper()])
+            router.add_api_route(
+                path, fn, methods=[method.upper()], name=f"{_name(path)}_{method}"
+            )
 
     app.include_router(router, **router_kwargs)
 
 
-def _url_path(rel: Path) -> str:
-    """Map a file path relative to the routes root to a URL path."""
-    parts = list(rel.parts)
-    parts[-1] = parts[-1][: -len(".py")]
+def _url_path(rel: Path, file: Path) -> tuple[str, str | None]:
+    """Map a file path relative to the routes root to a URL path and, for
+    files such as users.delete.py, the HTTP method they are limited to."""
+    parts = list(rel.with_suffix("").parts)
+    base, _, suffix = parts[-1].rpartition(".")
+    method = None
+    if base and suffix.lower() in _HTTP_METHODS:
+        if suffix != suffix.lower():
+            raise ValueError(f"{file}: write the .{suffix} suffix in lowercase")
+        parts[-1], method = base, suffix
     if parts[-1] == "index":
         parts.pop()
+    for part in parts:
+        _check_parameters(part, file)
     # {name...} → {name:path}: ":" is not a valid filename character.
     parts = [
         f"{{{part[1:-4]}:path}}"
@@ -93,7 +108,29 @@ def _url_path(rel: Path) -> str:
         else part
         for part in parts
     ]
-    return "/" + "/".join(parts)
+    return "/" + "/".join(parts), method
+
+
+def _check_parameters(part: str, file: Path) -> None:
+    if set("{}") & set(re.sub(r"\{[^{}]*\}", "", part)):
+        raise ValueError(f"{file}: unbalanced brace in parameter {part!r}")
+    for name in re.findall(r"\{([^{}]*)\}", part):
+        catchall = name.endswith("...")
+        if catchall and part != f"{{{name}}}":
+            raise ValueError(
+                f"{file}: a catch-all parameter must be a whole segment: {part!r}"
+            )
+        name = name.removesuffix("...")
+        if not name.isidentifier():
+            raise ValueError(
+                f"{file}: parameter {name!r} is not a valid Python identifier"
+            )
+
+
+def _name(path: str) -> str:
+    """users_id for /users/{id}, index for /, used as the route name."""
+    name = re.sub(r"\{(\w+)(:path)?\}", r"\1", path).strip("/")
+    return re.sub(r"[^\w]", "_", name) or "index"
 
 
 def _segment_rank(segment: str) -> tuple[int, int, str]:

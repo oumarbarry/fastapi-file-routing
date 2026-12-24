@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.2.0] - 2026-12-24
 
+### Added
+
+- One file per method, as in Nitro: `users/{id}.delete.py` only answers
+  `DELETE /users/{id}` and must define `delete()`. It mixes with files that
+  hold several methods.
+- Routes are named after their path and method (`users_id_get`), for
+  `url_path_for` and readable summaries in the docs. This also changes the
+  generated OpenAPI operation ids.
+- Parameter names are checked at startup: `{bad-name}.py`, `{}.py` or an
+  unbalanced brace raise a `ValueError` instead of becoming literal text.
+
 ### Fixed
 
 - A module-level import named after an HTTP method, such as
