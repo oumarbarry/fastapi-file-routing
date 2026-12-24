@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### Changed
+
+- Releases now run the tests and check that the tag matches the package
+  version before publishing. Tests, build and upload run in separate jobs,
+  without any cache, and only the upload job can publish to PyPI.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
@@ -60,6 +68,7 @@ All notable changes to this project are documented here. The format follows
   two files mapping to the same method and path.
 - Python 3.10 to 3.14, FastAPI 0.110 and later, `py.typed` included.
 
-[Unreleased]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/oumarbarry/fastapi-file-routing/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/oumarbarry/fastapi-file-routing/releases/tag/v0.1.0
