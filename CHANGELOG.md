@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The source distribution is now a pax tar archive, the format PyPI will
+  require for new uploads. Building needs `uv_build` 0.13.
+
 ## [0.2.1] - 2026-12-24
 
 ### Changed
